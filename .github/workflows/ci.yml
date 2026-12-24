@@ -1,0 +1,22 @@
+name: Continuous Integration
+
+on:
+  # tugas: jalan saat push dan pull_request
+  push:
+  pull_request:
+
+jobs:
+  check-dags:
+    runs-on: ubuntu-latest
+    steps: 
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+      - name: Check DAGs
+        run: |
+          docker run --rm \
+            -e PYTHONPATH=/opt/airflow/dags \
+            -e AIRFLOW__CORE__LOAD_EXAMPLES=false \
+            -v "$PWD/dags:/opt/airflow/dags" \
+            -v "$PWD/tests:/opt/airflow/tests" \
+            apache/airflow:3.4.1 \
+            python /opt/airflow/tests/check_dags.py
