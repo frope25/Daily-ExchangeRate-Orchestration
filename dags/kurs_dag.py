@@ -19,12 +19,12 @@ def kurs():
         print("Berhasil transform data JSON ke data/clean/")
         print(f"Data {len(df)} baris")
     @task(trigger_rule="one_failed", retries=0)
-    def pengawas():
+    def watcher():
         raise RuntimeError("Task gagal, cek log extract atau build_clean")
 
     hasil_extract = extract()
     hasil_clean = build_clean()
     hasil_extract >> hasil_clean
-    [hasil_extract, hasil_clean] >> pengawas()
+    [hasil_extract, hasil_clean] >> watcher()
 
 kurs()
