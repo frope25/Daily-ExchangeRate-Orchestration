@@ -3,6 +3,7 @@
 ![Airflow](https://img.shields.io/badge/Apache%20Airflow-3.4.1-017CEE?logo=apacheairflow&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker%20Compose-v2-2496ED?logo=docker&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-pandas-3776AB?logo=python&logoColor=white)
+![CI](https://github.com/frope25/Daily-ExchangeRate-Orchestration/actions/workflows/ci.yml/badge.svg)
 
 **[English](#english)** · **[Bahasa Indonesia](#bahasa-indonesia)**
 
@@ -99,7 +100,7 @@ Rerunning is safe: saved dates are not backfilled again, and the latest file is 
 - A fresh clone only backfills the last 14 days.
 - The ECB holiday list is written manually and covers 2026–2027.
 - Failures show only in the Airflow UI; there are no notifications.
-- No automated tests or CI yet.
+- CI only checks that the DAG loads; task order and data values are not tested.
 - Data is stored as local files, and the default login is for local use only.
 
 ---
@@ -161,7 +162,7 @@ Aman dijalankan ulang: tanggal yang sudah tersimpan tidak ditambal lagi, dan fil
 - Hasil clone baru hanya menambal 14 hari terakhir.
 - Daftar hari libur ECB ditulis manual untuk 2026–2027.
 - Kegagalan hanya terlihat di UI Airflow, belum ada notifikasi.
-- Belum ada tes otomatis maupun CI.
+- CI hanya memeriksa DAG bisa dimuat; urutan task dan nilai data belum dites
 - Data disimpan sebagai file lokal, dan login bawaan hanya untuk penggunaan lokal.
 
 ---
