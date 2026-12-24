@@ -27,4 +27,4 @@ def kurs():
     hasil_extract >> hasil_clean
     [hasil_extract, hasil_clean] >> watcher()
 
-# kurs()
+kurs()
