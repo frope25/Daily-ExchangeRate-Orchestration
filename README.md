@@ -13,9 +13,11 @@
 
 ### Overview
 
-An orchestrated data pipeline that collects daily exchange rates (base USD) from the [Frankfurter API](https://frankfurter.dev), keeps the raw responses, and turns them into a clean table. Apache Airflow schedules and monitors the tasks, and Docker Compose runs the whole stack locally.
+An orchestrated data pipeline with two sources: daily exchange rates (base USD) from the [Frankfurter API](https://frankfurter.dev), and 3-day, 3-hourly weather forecasts for Sendangadi village, Sleman, from [BMKG](https://www.bmkg.go.id). It keeps the raw responses and turns them into clean tables. Apache Airflow schedules and monitors the tasks, and Docker Compose runs the whole stack locally.
 
 ### Flow
+
+#### Exchange rate DAG (`Frankfurter`)
 
 ![FLOW of the Exchange Rate Orchestration](docs/ExchangeRate-Airflow-Orchestration.png)
 
@@ -28,6 +30,19 @@ An orchestrated data pipeline that collects daily exchange rates (base USD) from
 Output columns: `tanggal` (date), `base`, `mata_uang` (currency), `nilai` (rate).
 
 Schedule: `17 17 * * 1-5` (17:17 UTC, Monday to Friday).
+
+#### Weather forecast DAG (`bmkg`)
+
+![FLOW of the Weather forecast](docs/BMKG-Airflow-Orchestration.png)
+
+| Task | What it does |
+|---|---|
+| `extract` | Saves the raw forecast, one file per `analysis_date` |
+| `build_clean` | Rebuilds `weather_forecast.csv` and `.parquet` in `data/clean_bmkg/` |
+
+Output columns: `adm4`, `desa`, `analysis_date`, `utc_datetime`, `local_datetime`, `suhu` (temperature, °C), `kelembapan` (humidity, %), `cuaca` (condition).
+
+Schedule: `0 */6 * * *` (every 6 hours, UTC).
 
 ### How to run
 
@@ -75,6 +90,8 @@ ls data/clean/
 docker compose down
 ```
 
+**Weather DAG:** before stopping, also unpause and trigger `bmkg`, then check `ls data/clean_bmkg/`.
+
 ### Design decisions
 
 **LocalExecutor instead of CeleryExecutor.** This pipeline is small and runs on one laptop. LocalExecutor needs no Redis or separate worker, which saves memory and makes debugging simpler.
@@ -94,6 +111,14 @@ Rerunning is safe: saved dates are not backfilled again, and the latest file is 
 
 **A watcher task.** Airflow sets the DAG run state from its leaf tasks. Without `watcher`, a failed `extract` followed by a successful `build_clean` would show a green run and hide the problem.
 
+The `all_done` rule and the watcher apply to the `kurs` DAG only.
+
+**A separate DAG for BMKG.** The two sources update on different schedules.
+
+**Every `analysis_date` is kept.** This makes it possible to analyze how forecasts change.
+
+**Existing raw files are not overwritten.** A later response for the same `analysis_date` may contain fewer hours.
+
 ### Limitations
 
 - Scheduled runs need the laptop on, Docker running, and the DAG unpaused.
@@ -102,6 +127,9 @@ Rerunning is safe: saved dates are not backfilled again, and the latest file is 
 - Failures show only in the Airflow UI; there are no notifications.
 - CI only checks that the DAG loads; task order and data values are not tested.
 - Data is stored as local files, and the default login is for local use only.
+- Missed BMKG forecast versions cannot be fetched again.
+- Hours already past at the first fetch are not included.
+- Weather data covers one village only.
 
 ---
 
@@ -109,9 +137,11 @@ Rerunning is safe: saved dates are not backfilled again, and the latest file is 
 
 ### Ringkasan
 
-Pipeline data terorkestrasi yang mengambil kurs harian (basis USD) dari [API Frankfurter](https://frankfurter.dev), menyimpan respons mentahnya, lalu mengubahnya menjadi tabel rapi. Apache Airflow menjadwalkan dan memantau task, sedangkan Docker Compose menjalankan seluruh komponennya di komputer lokal.
+Pipeline data terorkestrasi dengan dua sumber: kurs harian (basis USD) dari [API Frankfurter](https://frankfurter.dev), dan prakiraan cuaca 3 hari (per 3 jam) untuk Desa Sendangadi, Sleman, dari [BMKG](https://www.bmkg.go.id). Respons mentahnya disimpan, lalu diubah menjadi tabel rapi. Apache Airflow menjadwalkan dan memantau task, sedangkan Docker Compose menjalankan seluruh komponennya di local.
 
 ### Alur
+
+#### DAG Kurs mata uang (`Frankfurter`)
 
 ![FLOW of the Exchange Rate Orchestration](docs/ExchangeRate-Airflow-Orchestration.png)
 
@@ -125,6 +155,19 @@ Kolom hasil: `tanggal`, `base`, `mata_uang`, `nilai`.
 
 Jadwal: `17 17 * * 1-5` (17:17 UTC, Senin–Jumat, atau 00:17 WIB, Selasa–Sabtu).
 
+#### DAG prakiraan cuaca (`bmkg`)
+
+![FLOW of the Weather forecast Orchestration](docs/BMKG-Airflow-Orchestration.png)
+
+| Task | Fungsi |
+|---|---|
+| `extract` | Menyimpan prakiraan mentah, satu file per `analysis_date` |
+| `build_clean` | Membangun ulang `weather_forecast.csv` dan `.parquet` di `data/clean_bmkg/` |
+
+Kolom hasil: `adm4`, `desa`, `analysis_date`, `utc_datetime`, `local_datetime`, `suhu` (°C), `kelembapan` (%), `cuaca`.
+
+Jadwal: `0 */6 * * *` (tiap 6 jam, UTC).
+
 ### Cara menjalankan
 
 Ikuti perintah pada bagian [How to run](#how-to-run). Prasyaratnya Docker dengan memori minimal 5 GB, Docker Compose v2, dan Python 3. Urutannya:
@@ -136,6 +179,8 @@ Ikuti perintah pada bagian [How to run](#how-to-run). Prasyaratnya Docker dengan
 5. Buka http://localhost:8080 (`airflow` / `airflow`), aktifkan DAG `kurs`, lalu klik **Trigger**.
 6. Cek hasil di `data/clean/`.
 7. Matikan dengan `docker compose down`.
+
+**DAG cuaca:** sebelum mematikan, aktifkan dan trigger juga `bmkg`, lalu cek `ls data/clean_bmkg/`.
 
 ### Keputusan desain
 
@@ -156,14 +201,32 @@ Aman dijalankan ulang: tanggal yang sudah tersimpan tidak ditambal lagi, dan fil
 
 **Task watcher.** Airflow menentukan status DAG run dari task paling ujung. Tanpa `watcher`, `extract` yang gagal lalu diikuti `build_clean` yang sukses akan tampil hijau dan menutupi masalah.
 
+Aturan `all_done` dan task watcher hanya berlaku untuk DAG `kurs`.
+
+**DAG terpisah untuk BMKG.** Kedua sumber diperbarui dengan jadwal berbeda.
+
+**Semua `analysis_date` disimpan.** Perubahan prakiraan jadi bisa dianalisis.
+
+**File mentah lama tidak ditimpa.** Respons berikutnya dengan `analysis_date` yang sama bisa berisi lebih sedikit jam.
+
 ### Keterbatasan
 
 - Jadwal hanya berjalan jika laptop menyala, Docker aktif, dan DAG tidak di-pause.
 - Hasil clone baru hanya menambal 14 hari terakhir.
 - Daftar hari libur ECB ditulis manual untuk 2026–2027.
 - Kegagalan hanya terlihat di UI Airflow, belum ada notifikasi.
-- CI hanya memeriksa DAG bisa dimuat; urutan task dan nilai data belum dites
+- CI hanya memeriksa DAG bisa dimuat; urutan task dan nilai data belum dites.
 - Data disimpan sebagai file lokal, dan login bawaan hanya untuk penggunaan lokal.
+- Versi prakiraan BMKG yang terlewat tidak bisa diambil ulang.
+- Jam yang sudah lewat saat pengambilan pertama tidak ikut.
+- Data cuaca hanya mencakup satu desa.
+
+---
+
+## Data sources / Sumber data
+
+- Exchange rates: [Frankfurter API](https://frankfurter.dev)
+- Weather forecast: [BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)](https://www.bmkg.go.id)
 
 ---
 
